@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Illuvara"
+version = "1.0.0"
+id = "artifacts/illuvara"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+localPort = 26255
+name = "web"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/illuvara run dev"
+
+[services.env]
+PORT = "26255"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/illuvara", "run", "build"]
+publicDir = "artifacts/illuvara/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"

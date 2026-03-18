@@ -1,22 +1,30 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Illuvara game API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: creatures
+    description: Creature management
+  - name: player
+    description: Player data
+  - name: battle
+    description: Battle system
+  - name: marketplace
+    description: Marketplace
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +32,597 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/connect:
+    post:
+      operationId: connectWallet
+      tags: [auth]
+      summary: Connect wallet (simulate)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                address:
+                  type: string
+              required: [address]
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current player
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Player data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Player"
+
+  /creatures:
+    get:
+      operationId: getCreatures
+      tags: [creatures]
+      summary: Get master creature list
+      responses:
+        "200":
+          description: List of all creatures
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Creature"
+
+  /player/creatures:
+    get:
+      operationId: getPlayerCreatures
+      tags: [player]
+      summary: Get player's owned creatures
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Player creatures
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerCreature"
+
+  /player/team:
+    get:
+      operationId: getPlayerTeam
+      tags: [player]
+      summary: Get player's current team
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Team
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerCreature"
+    put:
+      operationId: updatePlayerTeam
+      tags: [player]
+      summary: Update player's team selection
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playerCreatureIds:
+                  type: array
+                  items:
+                    type: integer
+              required: [playerCreatureIds]
+      responses:
+        "200":
+          description: Updated team
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerCreature"
+
+  /wilderness/capture:
+    post:
+      operationId: captureCreature
+      tags: [player]
+      summary: Attempt to capture a creature
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                zone:
+                  type: string
+              required: [zone]
+      responses:
+        "200":
+          description: Capture result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptureResult"
+
+  /player/creatures/{id}/evolve:
+    post:
+      operationId: evolveCreature
+      tags: [player]
+      summary: Evolve a creature
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                chosenCreatureId:
+                  type: integer
+              required: [chosenCreatureId]
+      responses:
+        "200":
+          description: Evolved creature
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerCreature"
+
+  /player/creatures/merge:
+    post:
+      operationId: mergeCreatures
+      tags: [player]
+      summary: Merge 3 identical tier-3 creatures
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playerCreatureIds:
+                  type: array
+                  items:
+                    type: integer
+              required: [playerCreatureIds]
+      responses:
+        "200":
+          description: Merged creature
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerCreature"
+
+  /battle/start:
+    post:
+      operationId: startBattle
+      tags: [battle]
+      summary: Start a battle
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                difficulty:
+                  type: string
+                  enum: [easy, medium, hard, legendary]
+              required: [difficulty]
+      responses:
+        "200":
+          description: Battle result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BattleResult"
+
+  /battle/history:
+    get:
+      operationId: getBattleHistory
+      tags: [battle]
+      summary: Get last 10 battles
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Battle history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/BattleRecord"
+
+  /marketplace:
+    get:
+      operationId: getMarketplaceListings
+      tags: [marketplace]
+      summary: Get marketplace listings
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+        - name: rarity
+          in: query
+          schema:
+            type: string
+        - name: minPrice
+          in: query
+          schema:
+            type: integer
+        - name: maxPrice
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Listings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MarketplaceListing"
+
+  /marketplace/buy:
+    post:
+      operationId: buyListing
+      tags: [marketplace]
+      summary: Buy a marketplace listing
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                listingId:
+                  type: integer
+              required: [listingId]
+      responses:
+        "200":
+          description: Purchase result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuyResult"
+
+  /marketplace/list:
+    post:
+      operationId: createListing
+      tags: [marketplace]
+      summary: List a creature for sale
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                playerCreatureId:
+                  type: integer
+                price:
+                  type: integer
+              required: [playerCreatureId, price]
+      responses:
+        "200":
+          description: Created listing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketplaceListing"
+
+  /player/achievements:
+    get:
+      operationId: getAchievements
+      tags: [player]
+      summary: Get player achievements
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Achievements
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Achievement"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
   schemas:
     HealthStatus:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+        player:
+          $ref: "#/components/schemas/Player"
+      required: [token, player]
+
+    Player:
+      type: object
+      properties:
+        id:
+          type: integer
+        address:
+          type: string
+        shards:
+          type: integer
+        battlesWon:
+          type: integer
+        battlesLost:
+          type: integer
+        createdAt:
+          type: string
+      required: [id, address, shards, battlesWon, battlesLost, createdAt]
+
+    Creature:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        tier:
+          type: integer
+        rarity:
+          type: string
+        atk:
+          type: integer
+        def:
+          type: integer
+        spd:
+          type: integer
+        hp:
+          type: integer
+        zone:
+          type: string
+        evolvesFrom:
+          type: integer
+          nullable: true
+        evolutionOptions:
+          type: array
+          items:
+            type: integer
+        mergeResult:
+          type: integer
+          nullable: true
+      required: [id, name, types, tier, rarity, atk, def, spd, hp, zone, evolutionOptions]
+
+    PlayerCreature:
+      type: object
+      properties:
+        id:
+          type: integer
+        playerId:
+          type: integer
+        creatureId:
+          type: integer
+        level:
+          type: integer
+        xp:
+          type: integer
+        inTeam:
+          type: boolean
+        creature:
+          $ref: "#/components/schemas/Creature"
+      required: [id, playerId, creatureId, level, xp, inTeam, creature]
+
+    CaptureResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        creature:
+          $ref: "#/components/schemas/Creature"
+          nullable: true
+        playerCreature:
+          $ref: "#/components/schemas/PlayerCreature"
+          nullable: true
+        message:
+          type: string
+      required: [success, message]
+
+    BattleResult:
+      type: object
+      properties:
+        id:
+          type: integer
+        won:
+          type: boolean
+        difficulty:
+          type: string
+        playerTeam:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattleCreatureState"
+        enemyTeam:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattleCreatureState"
+        log:
+          type: array
+          items:
+            $ref: "#/components/schemas/BattleLogEntry"
+        xpGained:
+          type: object
+          additionalProperties:
+            type: integer
+        lootCreature:
+          $ref: "#/components/schemas/Creature"
+          nullable: true
+        synergies:
+          type: array
+          items:
+            type: string
+      required: [id, won, difficulty, playerTeam, enemyTeam, log, xpGained, synergies]
+
+    BattleCreatureState:
+      type: object
+      properties:
+        name:
+          type: string
+        types:
+          type: array
+          items:
+            type: string
+        hp:
+          type: integer
+        maxHp:
+          type: integer
+        atk:
+          type: integer
+        def:
+          type: integer
+        spd:
+          type: integer
+        energy:
+          type: integer
+        shield:
+          type: integer
+        statusEffects:
+          type: array
+          items:
+            type: string
+        alive:
+          type: boolean
+      required: [name, types, hp, maxHp, atk, def, spd, energy, shield, statusEffects, alive]
+
+    BattleLogEntry:
+      type: object
+      properties:
+        round:
+          type: integer
+        message:
+          type: string
+        type:
+          type: string
+      required: [round, message, type]
+
+    BattleRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        won:
+          type: boolean
+        difficulty:
+          type: string
+        xpGained:
+          type: integer
+        createdAt:
+          type: string
+        enemyTeamNames:
+          type: array
+          items:
+            type: string
+      required: [id, won, difficulty, xpGained, createdAt, enemyTeamNames]
+
+    MarketplaceListing:
+      type: object
+      properties:
+        id:
+          type: integer
+        sellerId:
+          type: integer
+          nullable: true
+        sellerAddress:
+          type: string
+          nullable: true
+        price:
+          type: integer
+        creature:
+          $ref: "#/components/schemas/Creature"
+        playerCreatureId:
+          type: integer
+          nullable: true
+        level:
+          type: integer
+        createdAt:
+          type: string
+      required: [id, price, creature, level, createdAt]
+
+    BuyResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        newShards:
+          type: integer
+        playerCreature:
+          $ref: "#/components/schemas/PlayerCreature"
+          nullable: true
+        message:
+          type: string
+      required: [success, message, newShards]
+
+    Achievement:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        unlocked:
+          type: boolean
+        unlockedAt:
+          type: string
+          nullable: true
+      required: [id, name, description, unlocked]

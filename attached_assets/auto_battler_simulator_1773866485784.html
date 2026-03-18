@@ -1,0 +1,413 @@
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--gap:10px}
+#app{padding:12px 0;font-size:13px;color:var(--color-text-primary)}
+h3{font-size:15px;font-weight:500;margin-bottom:10px;color:var(--color-text-primary)}
+.panels{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.panel{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:12px}
+.panel-title{font-size:11px;font-weight:500;color:var(--color-text-tertiary);letter-spacing:.06em;margin-bottom:8px;text-transform:uppercase}
+.creature-slot{border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:8px;margin-bottom:6px;background:var(--color-background-primary);cursor:pointer;transition:border-color .15s}
+.creature-slot:hover{border-color:var(--color-border-primary)}
+.creature-slot.selected{border-color:#534AB7;border-width:1.5px}
+.creature-slot.dead{opacity:.35}
+.slot-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.slot-name{font-weight:500;font-size:13px}
+.type-tags{display:flex;gap:3px;flex-wrap:wrap}
+.tag{font-size:10px;padding:1px 6px;border-radius:10px}
+.hp-bar-bg{height:5px;border-radius:3px;background:var(--color-border-tertiary);margin-bottom:3px;overflow:hidden}
+.hp-bar{height:100%;border-radius:3px;transition:width .4s}
+.energy-bar-bg{height:3px;border-radius:2px;background:var(--color-border-tertiary);overflow:hidden}
+.energy-bar{height:100%;border-radius:2px;background:#534AB7;transition:width .3s}
+.slot-stats{font-size:10px;color:var(--color-text-tertiary);display:flex;gap:8px;margin-top:3px}
+.synergy-box{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:8px;padding:8px;margin-bottom:8px}
+.synergy-active{border-color:#1D9E75}
+.syn-name{font-size:12px;font-weight:500;margin-bottom:2px}
+.syn-desc{font-size:11px;color:var(--color-text-tertiary)}
+.syn-badge{font-size:10px;padding:1px 7px;border-radius:10px;background:#E1F5EE;color:#0F6E56;float:right}
+.log{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:12px;padding:12px;height:220px;overflow-y:auto;margin-bottom:12px;font-size:12px;line-height:1.7}
+.log-entry{padding:1px 0;border-bottom:0.5px solid var(--color-border-tertiary)}
+.log-entry:last-child{border-bottom:none}
+.log-dmg{color:var(--color-text-danger)}
+.log-skill{color:#534AB7;font-weight:500}
+.log-synergy{color:#0F6E56;font-weight:500}
+.log-status{color:#BA7517}
+.log-info{color:var(--color-text-tertiary)}
+.log-win{color:#1D9E75;font-weight:500}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+button{padding:6px 14px;border-radius:8px;border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-primary);cursor:pointer;font-size:13px;transition:background .15s}
+button:hover{background:var(--color-background-secondary)}
+button:active{transform:scale(.98)}
+button.primary{background:#534AB7;color:#fff;border-color:#534AB7}
+button.primary:hover{background:#3C3489}
+button:disabled{opacity:.4;cursor:default}
+.round-badge{font-size:12px;color:var(--color-text-secondary);padding:6px 0}
+.matchup-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:4px}
+.matchup-cell{font-size:10px;padding:3px 4px;border-radius:4px;text-align:center}
+.strong{background:#E1F5EE;color:#0F6E56}
+.weak{background:#FCEBEB;color:#A32D2D}
+.neutral{background:var(--color-background-secondary);color:var(--color-text-tertiary)}
+.turn-indicator{display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:12px;color:var(--color-text-secondary)}
+.turn-dot{width:8px;height:8px;border-radius:50%}
+</style>
+
+<div id="app">
+<div class="panels">
+  <div class="panel">
+    <div class="panel-title">Your team</div>
+    <div id="team-a"></div>
+    <div style="margin-top:8px">
+      <div class="panel-title">Active synergies</div>
+      <div id="syns-a"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Enemy team</div>
+    <div id="team-b"></div>
+    <div style="margin-top:8px">
+      <div class="panel-title">Active synergies</div>
+      <div id="syns-b"></div>
+    </div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="primary" id="btn-step" onclick="stepBattle()">Next turn</button>
+  <button id="btn-auto" onclick="autoBattle()">Auto-run</button>
+  <button id="btn-reset" onclick="resetBattle()">Reset battle</button>
+  <span id="round-info" class="round-badge">Round 1</span>
+</div>
+
+<div class="turn-indicator" id="turn-ind"></div>
+<div class="log" id="log"></div>
+
+<div class="panel" style="margin-bottom:0">
+  <div class="panel-title">Type matchup chart (attacker → defender)</div>
+  <div class="matchup-grid" id="matchup-grid"></div>
+</div>
+</div>
+
+<script>
+const TYPES={
+  Fire:{color:"#D85A30",bg:"#FAECE7"},
+  Water:{color:"#185FA5",bg:"#E6F1FB"},
+  Wind:{color:"#0F6E56",bg:"#E1F5EE"},
+  Earth:{color:"#3B6D11",bg:"#EAF3DE"},
+  Thunder:{color:"#BA7517",bg:"#FAEEDA"},
+  Shadow:{color:"#534AB7",bg:"#EEEDFE"},
+  Light:{color:"#854F0B",bg:"#FAEEDA"},
+  Psychic:{color:"#993556",bg:"#FBEAF0"},
+};
+
+const MATCHUP={
+  Fire:   {Fire:1,Water:0.5,Wind:1.5,Earth:1,Thunder:1,Shadow:1,Light:1,Psychic:1},
+  Water:  {Fire:1.5,Water:1,Wind:0.5,Earth:1,Thunder:0.5,Shadow:1,Light:1,Psychic:1},
+  Wind:   {Fire:1,Water:1,Wind:1,Earth:0.5,Thunder:1.5,Shadow:1,Light:1,Psychic:1},
+  Earth:  {Fire:1,Water:1,Wind:1.5,Earth:1,Thunder:0.5,Shadow:1,Light:1,Psychic:1},
+  Thunder:{Fire:1,Water:1.5,Wind:0.5,Earth:1,Thunder:1,Shadow:1,Light:1,Psychic:1},
+  Shadow: {Fire:1,Water:1,Wind:1,Earth:1,Thunder:1,Shadow:0.5,Light:0.5,Psychic:1.5},
+  Light:  {Fire:1,Water:1,Wind:1,Earth:1,Thunder:1,Shadow:1.5,Light:0.5,Psychic:1},
+  Psychic:{Fire:1,Water:1,Wind:1,Earth:1,Thunder:1,Shadow:1.5,Light:1,Psychic:0.5},
+};
+
+const SYNERGIES=[
+  {name:"Firestorm",types:["Fire","Wind"],minCount:2,desc:"Fire+Wind creatures gain +20% ATK and Burn on skill",buff:(c)=>{if(c.types.includes("Fire")||c.types.includes("Wind")){c.atk=Math.round(c.atk*1.2);c.hasBurn=true;}}},
+  {name:"Tidal wall",types:["Water","Earth"],minCount:2,desc:"Water+Earth gain +25% DEF and Regen 3 HP/turn",buff:(c)=>{if(c.types.includes("Water")||c.types.includes("Earth")){c.def=Math.round(c.def*1.25);c.regen=3;}}},
+  {name:"Void pact",types:["Shadow","Psychic"],minCount:2,desc:"Shadow+Psychic gain +30% ATK and Silence on skill",buff:(c)=>{if(c.types.includes("Shadow")||c.types.includes("Psychic")){c.atk=Math.round(c.atk*1.3);c.hasSilence=true;}}},
+  {name:"Storm surge",types:["Thunder","Wind"],minCount:2,desc:"Thunder+Wind gain +15 SPD and double energy gain",buff:(c)=>{if(c.types.includes("Thunder")||c.types.includes("Wind")){c.spd+=15;c.doubleEnergy=true;}}},
+  {name:"Radiant shield",types:["Light","Earth"],minCount:2,desc:"Light+Earth gain a 20 HP shield at battle start",buff:(c)=>{if(c.types.includes("Light")||c.types.includes("Earth")){c.shield=20;}}},
+];
+
+const SKILLS=[
+  {name:"Inferno burst",types:["Fire"],energyCost:100,power:2.2,effect:"burn",effectChance:.6},
+  {name:"Tidal crush",types:["Water"],energyCost:90,power:2.0,effect:"slow",effectChance:.5},
+  {name:"Gale slice",types:["Wind"],energyCost:80,power:1.8,effect:null},
+  {name:"Seismic slam",types:["Earth"],energyCost:110,power:2.4,effect:"stun",effectChance:.4},
+  {name:"Volt strike",types:["Thunder"],energyCost:85,power:1.9,effect:"paralyze",effectChance:.5},
+  {name:"Shadow rend",types:["Shadow"],energyCost:95,power:2.1,effect:"silence",effectChance:.5},
+  {name:"Holy lance",types:["Light"],energyCost:100,power:2.0,effect:"heal",effectChance:1},
+  {name:"Mind crush",types:["Psychic"],energyCost:90,power:2.0,effect:"confuse",effectChance:.5},
+];
+
+const BASE_ROSTER=[
+  {name:"Infernog",  types:["Fire"],          atk:55,def:32,spd:60,hp:85,maxHp:85},
+  {name:"Torrentail",types:["Water"],         atk:44,def:50,spd:55,hp:90,maxHp:90},
+  {name:"Cyclomane", types:["Wind"],          atk:50,def:30,spd:80,hp:75,maxHp:75},
+  {name:"Psyclaw",   types:["Psychic","Shadow"],atk:80,def:45,spd:72,hp:115,maxHp:115},
+  {name:"Ramrock",   types:["Earth"],         atk:42,def:75,spd:22,hp:110,maxHp:110},
+  {name:"Zephyrax",  types:["Wind","Thunder"],atk:88,def:35,spd:99,hp:105,maxHp:105},
+];
+
+function deepClone(obj){return JSON.parse(JSON.stringify(obj));}
+function roll(n){return Math.floor(Math.random()*n)+1;}
+function clamp(v,mn,mx){return Math.max(mn,Math.min(mx,v));}
+
+function getSkill(creature){
+  for(const t of creature.types){
+    const s=SKILLS.find(sk=>sk.types.includes(t));
+    if(s)return s;
+  }
+  return SKILLS[0];
+}
+
+function applyModifier(v,types,mod){return Math.round(v*mod);}
+
+function typeMultiplier(attackerTypes,defenderTypes){
+  let best=1;
+  for(const at of attackerTypes)
+    for(const dt of defenderTypes)
+      if(MATCHUP[at]&&MATCHUP[at][dt])best=Math.max(best,MATCHUP[at][dt]);
+  return best;
+}
+
+function checkSynergies(team){
+  const active=[];
+  for(const syn of SYNERGIES){
+    const matching=team.filter(c=>syn.types.some(t=>c.types.includes(t)));
+    if(matching.length>=syn.minCount)active.push(syn);
+  }
+  return active;
+}
+
+function applyBuffs(team,syns){
+  for(const syn of syns)
+    for(const c of team)
+      syn.buff(c);
+}
+
+let STATE={};
+let autoTimer=null;
+
+function initBattle(){
+  const rA=deepClone([BASE_ROSTER[0],BASE_ROSTER[1],BASE_ROSTER[2]]);
+  const rB=deepClone([BASE_ROSTER[3],BASE_ROSTER[4],BASE_ROSTER[5]]);
+  for(const c of [...rA,...rB]){
+    c.energy=0;c.maxEnergy=100;c.shield=0;c.regen=0;
+    c.statusEffects=[];c.hasBurn=false;c.hasSilence=false;c.doubleEnergy=false;
+    c.skill=getSkill(c);
+  }
+  const synA=checkSynergies(rA);
+  const synB=checkSynergies(rB);
+  applyBuffs(rA,synA);
+  applyBuffs(rB,synB);
+  STATE={
+    teamA:rA,teamB:rB,
+    synA,synB,
+    round:1,turn:0,
+    queue:[],
+    log:[],
+    done:false
+  };
+  buildQueue();
+  renderAll();
+  addLog("Battle begins! Synergies applied.","info");
+  if(synA.length)addLog("Your team: "+synA.map(s=>s.name).join(", ")+" active!","synergy");
+  if(synB.length)addLog("Enemy team: "+synB.map(s=>s.name).join(", ")+" active!","synergy");
+}
+
+function buildQueue(){
+  const all=[
+    ...STATE.teamA.filter(c=>c.hp>0).map(c=>({...c,side:"A"})),
+    ...STATE.teamB.filter(c=>c.hp>0).map(c=>({...c,side:"B"}))
+  ];
+  all.sort((a,b)=>(b.spd+roll(20))-(a.spd+roll(20)));
+  STATE.queue=all.map(c=>({name:c.name,side:c.side}));
+}
+
+function addLog(msg,cls=""){
+  STATE.log.unshift({msg,cls});
+  if(STATE.log.length>80)STATE.log.pop();
+}
+
+function findCreature(name,side){
+  return (side==="A"?STATE.teamA:STATE.teamB).find(c=>c.name===name);
+}
+
+function getEnemyTeam(side){return side==="A"?STATE.teamB:STATE.teamA;}
+
+function stepBattle(){
+  if(STATE.done)return;
+
+  if(STATE.queue.length===0){
+    STATE.round++;
+    addLog(`── Round ${STATE.round} ──`,"info");
+    buildQueue();
+  }
+
+  const next=STATE.queue.shift();
+  const actor=findCreature(next.name,next.side);
+  if(!actor||actor.hp<=0){renderAll();return;}
+
+  const enemyTeam=getEnemyTeam(next.side).filter(c=>c.hp>0);
+  if(!enemyTeam.length){endBattle(next.side);return;}
+
+  const target=enemyTeam[Math.floor(Math.random()*enemyTeam.length)];
+
+  if(actor.statusEffects.includes("stun")){
+    addLog(`${actor.name} is stunned and skips its turn!`,"status");
+    actor.statusEffects=actor.statusEffects.filter(s=>s!=="stun");
+    renderAll();updateTurnIndicator(actor,next.side);return;
+  }
+  if(actor.statusEffects.includes("paralyze")&&Math.random()<0.4){
+    addLog(`${actor.name} is paralyzed and can't move!`,"status");
+    renderAll();updateTurnIndicator(actor,next.side);return;
+  }
+
+  const energyGain=Math.round(actor.spd/8)*(actor.doubleEnergy?2:1);
+  actor.energy=Math.min(actor.maxEnergy,actor.energy+energyGain);
+
+  let dmg=0;
+  let usedSkill=false;
+
+  if(actor.energy>=actor.maxEnergy&&!actor.statusEffects.includes("silence")){
+    const sk=actor.skill;
+    actor.energy=0;usedSkill=true;
+    const multi=typeMultiplier(actor.types,target.types);
+    const base=Math.round(actor.atk*sk.power*(multi));
+    const shieldAbs=Math.min(target.shield,base);
+    target.shield=Math.max(0,target.shield-base);
+    dmg=Math.max(1,base-shieldAbs);
+    target.hp=Math.max(0,target.hp-dmg);
+    let logLine=`${actor.name} uses ${sk.name} on ${target.name} for ${dmg} dmg`;
+    if(multi>1)logLine+=" (super effective!)";
+    addLog(logLine,"skill");
+    if(sk.effect&&Math.random()<(sk.effectChance||0)){
+      if(sk.effect==="heal"){
+        const h=Math.round(actor.atk*0.5);actor.hp=Math.min(actor.maxHp,actor.hp+h);
+        addLog(`${actor.name} heals for ${h} HP!`,"synergy");
+      } else {
+        if(!target.statusEffects.includes(sk.effect)){target.statusEffects.push(sk.effect);}
+        addLog(`${target.name} is afflicted with ${sk.effect}!`,"status");
+      }
+    }
+    if(actor.hasBurn&&!target.statusEffects.includes("burn"))target.statusEffects.push("burn");
+    if(actor.hasSilence&&!target.statusEffects.includes("silence"))target.statusEffects.push("silence");
+  } else {
+    const multi=typeMultiplier(actor.types,target.types);
+    const base=Math.round((actor.atk*0.7-target.def*0.3)*multi);
+    const shieldAbs=Math.min(target.shield,Math.max(0,base));
+    target.shield=Math.max(0,target.shield-Math.max(0,base));
+    dmg=Math.max(1,Math.max(0,base)-shieldAbs);
+    target.hp=Math.max(0,target.hp-dmg);
+    addLog(`${actor.name} attacks ${target.name} for ${dmg} dmg`,"dmg");
+  }
+
+  if(actor.statusEffects.includes("burn")){
+    const bd=Math.round(actor.maxHp*0.05);
+    actor.hp=Math.max(0,actor.hp-bd);
+    addLog(`${actor.name} takes ${bd} burn damage`,"status");
+  }
+  if(actor.regen){
+    actor.hp=Math.min(actor.maxHp,actor.hp+actor.regen);
+  }
+
+  if(target.hp<=0){
+    addLog(`${target.name} is defeated!`,"win");
+    const surviving=getEnemyTeam(next.side).filter(c=>c.hp>0);
+    if(!surviving.length){endBattle(next.side);return;}
+  }
+
+  const allA=STATE.teamA.filter(c=>c.hp>0);
+  const allB=STATE.teamB.filter(c=>c.hp>0);
+  if(!allA.length){endBattle("B");return;}
+  if(!allB.length){endBattle("A");return;}
+
+  updateTurnIndicator(actor,next.side);
+  renderAll();
+}
+
+function endBattle(winningSide){
+  STATE.done=true;
+  const msg=winningSide==="A"?"Your team wins! Victory!":"Enemy team wins!";
+  addLog(msg,"win");
+  renderAll();
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;document.getElementById("btn-auto").textContent="Auto-run";}
+}
+
+function autoBattle(){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;document.getElementById("btn-auto").textContent="Auto-run";return;}
+  document.getElementById("btn-auto").textContent="Stop";
+  autoTimer=setInterval(()=>{
+    if(STATE.done){clearInterval(autoTimer);autoTimer=null;document.getElementById("btn-auto").textContent="Auto-run";return;}
+    stepBattle();
+  },600);
+}
+
+function resetBattle(){
+  if(autoTimer){clearInterval(autoTimer);autoTimer=null;document.getElementById("btn-auto").textContent="Auto-run";}
+  initBattle();
+}
+
+function updateTurnIndicator(actor,side){
+  const el=document.getElementById("turn-ind");
+  const col=side==="A"?"#534AB7":"#D85A30";
+  el.innerHTML=`<div class="turn-dot" style="background:${col}"></div><span>${actor.name} acts (${side==="A"?"Your team":"Enemy team"})</span>`;
+}
+
+function hpColor(pct){if(pct>0.5)return"#1D9E75";if(pct>0.25)return"#BA7517";return"#E24B4A";}
+
+function renderTeam(team,elId){
+  const el=document.getElementById(elId);
+  el.innerHTML=team.map(c=>{
+    const hpPct=c.maxHp>0?c.hp/c.maxHp:0;
+    const ePct=c.maxEnergy>0?c.energy/c.maxEnergy:0;
+    const dead=c.hp<=0;
+    const tags=c.types.map(t=>`<span class="tag" style="background:${TYPES[t]?.bg||"#eee"};color:${TYPES[t]?.color||"#333"}">${t}</span>`).join("");
+    const statuses=c.statusEffects.length?`<span style="font-size:10px;color:#BA7517">[${c.statusEffects.join(",")}]</span>`:"";
+    const shield=c.shield>0?`<span style="font-size:10px;color:#185FA5">[shield:${c.shield}]</span>`:"";
+    return `<div class="creature-slot${dead?" dead":""}">
+      <div class="slot-top"><span class="slot-name">${c.name}</span><div class="type-tags">${tags}</div></div>
+      <div class="hp-bar-bg"><div class="hp-bar" style="width:${Math.round(hpPct*100)}%;background:${hpColor(hpPct)}"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:var(--color-text-tertiary);margin-bottom:3px">
+        <span>HP ${c.hp}/${c.maxHp} ${statuses}${shield}</span>
+      </div>
+      <div class="energy-bar-bg"><div class="energy-bar" style="width:${Math.round(ePct*100)}%"></div></div>
+      <div class="slot-stats"><span>ATK ${c.atk}</span><span>DEF ${c.def}</span><span>SPD ${c.spd}</span><span>Energy ${Math.round(ePct*100)}%</span></div>
+    </div>`;
+  }).join("");
+}
+
+function renderSynergies(syns,teamElId,elId){
+  const el=document.getElementById(elId);
+  if(!syns.length){el.innerHTML=`<div style="font-size:11px;color:var(--color-text-tertiary)">No synergies active</div>`;return;}
+  el.innerHTML=syns.map(s=>`
+    <div class="synergy-box synergy-active">
+      <div><span class="syn-name">${s.name}</span><span class="syn-badge">Active</span></div>
+      <div class="syn-desc">${s.desc}</div>
+    </div>`).join("");
+}
+
+function renderLog(){
+  const el=document.getElementById("log");
+  el.innerHTML=STATE.log.map(e=>`<div class="log-entry log-${e.cls}">${e.msg}</div>`).join("");
+}
+
+function renderMatchupGrid(){
+  const types=Object.keys(TYPES);
+  const el=document.getElementById("matchup-grid");
+  const header=`<div class="matchup-cell neutral" style="font-weight:500">vs →</div>`+types.slice(0,3).map(t=>`<div class="matchup-cell neutral" style="font-weight:500">${t.slice(0,4)}</div>`).join("");
+  let rows="";
+  for(const at of types.slice(0,4)){
+    rows+=`<div class="matchup-cell neutral" style="font-weight:500">${at.slice(0,4)}</div>`;
+    for(const dt of types.slice(0,3)){
+      const m=MATCHUP[at][dt];
+      const cls=m>1?"strong":m<1?"weak":"neutral";
+      rows+=`<div class="matchup-cell ${cls}">${m>1?"Strong":m<1?"Weak":"—"}</div>`;
+    }
+  }
+  el.innerHTML=header+rows;
+}
+
+function renderAll(){
+  renderTeam(STATE.teamA,"team-a");
+  renderTeam(STATE.teamB,"team-b");
+  renderSynergies(STATE.synA,STATE.teamA,"syns-a");
+  renderSynergies(STATE.synB,STATE.teamB,"syns-b");
+  renderLog();
+  document.getElementById("round-info").textContent=`Round ${STATE.round}`;
+  document.getElementById("btn-step").disabled=STATE.done;
+  document.getElementById("btn-auto").disabled=STATE.done;
+}
+
+renderMatchupGrid();
+initBattle();
+</script>

@@ -1,0 +1,161 @@
+Build a full-stack web game called "Illuvara" — an Ethereum blockchain-inspired 
+creature collector, auto-battler, and RPG. Use React + Vite for the frontend, 
+Node.js + Express for the backend, and SQLite (via better-sqlite3) for the 
+database. No blockchain integration yet — simulate wallet/ownership in the DB.
+
+=== TECH STACK ===
+- Frontend: React 18 + Vite, React Router v6, Tailwind CSS
+- Backend: Node.js + Express, better-sqlite3
+- Auth: JWT stored in localStorage (simulate wallet login with a generated address)
+- State: Zustand for global game state
+- Animations: Framer Motion
+
+=== PAGES & ROUTES ===
+
+1. / — Landing page
+   - Hero section with game title "Illuvara", tagline, animated particle background
+   - "Connect Wallet" button (generates a fake 0x... address, stores in DB)
+   - Feature highlights: Collect, Battle, Merge, Trade
+   - Animated creature cards floating in background
+
+2. /wilderness — World Map (main hub)
+   - SVG or CSS grid world map with 5 explorable zones:
+     Ashveil Crater (Fire), Tidehaven Depths (Water), Stormspire Peak (Wind/Thunder),
+     Umbral Rift (Shadow/Psychic), Sunstone Plateau (Light/Earth)
+   - Each zone shows: name, creature types found, difficulty tier, a Capture button
+   - Clicking Capture runs an encounter: random creature from that zone appears,
+     capture success chance based on creature rarity (Common 80%, Rare 40%, Legendary 10%)
+   - Captured creatures go to the player's collection
+
+3. /collection — My Creatures
+   - Grid of creature cards the player owns
+   - Each card shows: name, types (color-coded badges), tier, ATK/DEF/SPD/HP stat bars,
+     current level, XP bar, evolution status
+   - Filter by type, rarity, tier
+   - "Select for team" toggle (max 3 per team)
+   - "Evolve" button appears when XP threshold met (level 10 = tier 2, level 25 = branch choice)
+   - Branch evolution modal: shows 2 choices with different type combinations, player picks one
+   - "Merge" button appears when player owns 3 identical tier-3 creatures → merges into legendary
+
+4. /battle — Auto-Battler Arena
+   - Left panel: player's selected team (3 creatures), with HP bars, energy bars, type tags
+   - Right panel: AI enemy team (3 creatures auto-selected based on difficulty)
+   - Difficulty selector: Easy / Medium / Hard / Legendary
+   - "Start Battle" button triggers animated auto-battle:
+     * Initiative order by SPD + random roll displayed at top
+     * Each turn: attacker highlighted, action logged in scrolling combat log
+     * HP bars animate damage in real time
+     * Skill energy bars fill each turn; skill name flashes when triggered
+     * Type matchup multipliers shown on each hit (e.g. "Super effective! ×1.5")
+     * Status effects shown as animated icons on creature cards (burn, stun, paralyze, silence)
+     * Synergy bonuses shown in a sidebar with active/inactive state
+   - Win screen: XP gained per creature, loot roll (chance to find wild creature)
+   - Loss screen: retry or return to wilderness
+
+5. /merge — Fusion Lab
+   - Shows all groups of 3 identical tier-3 creatures the player owns
+   - Animated merge preview: 3 cards collapse into a glowing new legendary card
+   - Confirm merge button — burns 3 creatures, creates 1 legendary
+   - Displays all possible legendary fusions with locked/unlocked state
+
+6. /marketplace — Trade Hub
+   - Grid of creatures listed for sale by other players (simulated with seeded DB data)
+   - Each listing: creature card + price in "Shards" (in-game currency)
+   - Player starts with 500 Shards
+   - Buy button: deducts Shards, adds creature to collection
+   - "List my creature" button: select from collection, set price, confirm listing
+   - Search and filter by type, rarity, price range
+
+7. /profile — Player Profile
+   - Wallet address (truncated), total creatures owned, battles won/lost, Shards balance
+   - Achievement badges (First Capture, First Win, First Merge, Collector x10, etc.)
+   - Battle history: last 10 battles with result, opponent team, XP earned
+
+=== DATABASE SCHEMA ===
+Tables: players, creatures (master list), player_creatures, teams, battles, marketplace_listings, achievements
+
+=== CREATURE DATA ===
+Seed the DB with all 25 creatures from this system:
+
+12 affinities: Fire, Water, Wind, Earth, Thunder, Ice, Shadow, Light, Poison, Metal, Psychic, Nature
+
+Tier 1 (Common): Emberpup (Fire), Aquafin (Water), Galesprout (Wind), Stoneback (Earth),
+Voltkit (Thunder), Frostling (Ice), Shadowpup (Shadow), Glimlet (Light)
+
+Tier 2 (Common, lvl 10): Infernog (Fire), Torrentail (Water), Cyclomane (Wind), Ramrock (Earth)
+
+Tier 3 (Rare, lvl 25 branch): Blazehorn (Fire/Earth), Cinderfox (Fire/Wind),
+Tidalwyrm (Water/Earth), Mistshade (Water/Wind), Zephyrax (Wind/Thunder),
+Poisonmaw (Poison/Nature), Psyclaw (Psychic/Shadow), Ironfang (Metal/Earth)
+
+Tier 4 (Legendary, merge ×3): Infernus Rex (Fire/Earth/Wind), Abyssalord (Water/Earth/Wind),
+Stormbinder (Wind/Thunder/Ice), Voidmind (Psychic/Shadow/Light)
+
+Tier 5 (Apex): Primordius (All-element, merge ×3 Legendaries)
+
+Stats follow this pattern — higher tier = higher stats:
+Tier 1: ATK 28–45, DEF 18–55, SPD 18–60, HP 50–80
+Tier 2: ATK 42–60, DEF 30–75, SPD 22–80, HP 75–110
+Tier 3: ATK 65–90, DEF 35–95, SPD 30–99, HP 105–160
+Tier 4: ATK 120–160, DEF 70–130, SPD 80–140, HP 195–260
+Tier 5: ATK 220, DEF 200, SPD 180, HP 400
+
+=== COMBAT ENGINE (replicate this logic exactly) ===
+
+Initiative: sort all 6 creatures by (SPD + rand(1–20)), highest acts first.
+Each turn, the acting creature gains energy = floor(SPD / 8).
+If energy >= 100 AND not silenced → fire signature skill (power multiplier ~2.0–2.4x ATK).
+Otherwise → basic attack: max(1, ATK*0.7 - DEF*0.3).
+Type multiplier: 1.5x strong, 0.5x weak, 1x neutral. Use best multiplier across dual types.
+Shield absorbs damage first, then HP.
+Status effects: burn=5% maxHP/turn, stun=skip turn, paralyze=40% skip chance, silence=no skills.
+After each action check if any team is fully defeated → end battle.
+
+Type matchup table:
+Fire beats Wind, weak to Water
+Water beats Fire+Thunder, weak to Wind
+Wind beats Earth, weak to Thunder  
+Earth beats Wind, weak to Water (keep remaining matchups as neutral)
+Thunder beats Water, weak to Wind
+Shadow beats Psychic, weak to Light, resists itself
+Light beats Shadow, weak to itself
+Psychic beats Shadow, weak to itself, resists Psychic
+
+=== SYNERGY BONUSES (applied at battle start) ===
+Firestorm (Fire+Wind, 2+ creatures): +20% ATK, Burn on skill hits
+Tidal Wall (Water+Earth, 2+ creatures): +25% DEF, +3 HP regen/turn
+Void Pact (Shadow+Psychic, 2+ creatures): +30% ATK, Silence on skill hits
+Storm Surge (Thunder+Wind, 2+ creatures): +15 SPD, double energy gain
+Radiant Shield (Light+Earth, 2+ creatures): +20 HP absorb shield at battle start
+
+=== UI DESIGN SYSTEM ===
+- Color palette: dark navy (#0a0f1e) background, deep purple (#1a0a2e) panels
+- Accent colors: electric purple (#7c3aed), teal (#0d9488), amber (#d97706), coral (#dc2626)
+- Creature type colors: Fire=#ef4444, Water=#3b82f6, Wind=#10b981, Earth=#84cc16,
+  Thunder=#eab308, Ice=#67e8f9, Shadow=#8b5cf6, Light=#fbbf24,
+  Poison=#a855f7, Metal=#9ca3af, Psychic=#ec4899, Nature=#22c55e
+- Font: Inter or system sans-serif
+- Glassmorphism panels: bg rgba(255,255,255,0.05), border rgba(255,255,255,0.1),
+  backdrop-filter blur(12px)
+- Creature cards: dark card with colored top border matching primary type
+- All HP/energy bars animated with CSS transitions
+- Smooth page transitions with Framer Motion
+
+=== ZONE → CREATURE SPAWN TABLE ===
+Ashveil Crater: Emberpup, Infernog, Blazehorn, Cinderfox
+Tidehaven Depths: Aquafin, Torrentail, Tidalwyrm, Mistshade
+Stormspire Peak: Galesprout, Cyclomane, Zephyrax, Voltkit
+Umbral Rift: Shadowpup, Psyclaw, Voidmind, Frostling
+Sunstone Plateau: Stoneback, Ramrock, Glimlet, Ironfang, Poisonmaw
+
+=== STARTING STATE ===
+New player receives: 500 Shards, 3 starter creatures (one Emberpup, one Aquafin,
+one Galesprout), 0 battles played.
+
+=== ADDITIONAL REQUIREMENTS ===
+- Fully responsive (mobile + desktop)
+- All API routes under /api/...
+- Use environment variable PORT (default 3000)
+- Seed script: npm run seed
+- Single start command: npm run dev (runs both frontend and backend concurrently)
+- Include a README.md with setup instructions
